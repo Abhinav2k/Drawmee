@@ -347,7 +347,17 @@ void LiquidGlassRenderer::DrawGlassPanel(
     // Translucent Clear Glass optical wash
     Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> washStops;
     D2D1_GRADIENT_STOP stops[3];
-    if (style.blueTintedAccent) {
+    if (style.darkMode) {
+        if (style.blueTintedAccent) {
+            stops[0] = { 0.0f,  D2D1::ColorF(0.06f, 0.15f, 0.28f, std::clamp(style.tintTopAlpha + 0.42f, 0.0f, 0.88f)) };
+            stops[1] = { 0.55f, D2D1::ColorF(0.05f, 0.12f, 0.24f, std::clamp(style.tintBottomAlpha + 0.48f, 0.0f, 0.86f)) };
+            stops[2] = { 1.0f,  D2D1::ColorF(0.07f, 0.14f, 0.26f, std::clamp(style.tintBottomAlpha + 0.44f, 0.0f, 0.86f)) };
+        } else {
+            stops[0] = { 0.0f,  D2D1::ColorF(0.065f, 0.082f, 0.118f, std::clamp(style.tintTopAlpha + 0.44f, 0.0f, 0.86f)) };
+            stops[1] = { 0.52f, D2D1::ColorF(0.048f, 0.062f, 0.092f, std::clamp(style.tintBottomAlpha + 0.52f, 0.0f, 0.84f)) };
+            stops[2] = { 1.0f,  D2D1::ColorF(0.055f, 0.072f, 0.105f, std::clamp(style.tintTopAlpha * 0.72f + 0.48f, 0.0f, 0.84f)) };
+        }
+    } else if (style.blueTintedAccent) {
         stops[0] = { 0.0f, D2D1::ColorF(0.90f, 0.96f, 1.00f, style.tintTopAlpha + 0.14f) };
         stops[1] = { 0.55f, D2D1::ColorF(0.88f, 0.94f, 0.99f, (style.tintTopAlpha + style.tintBottomAlpha) * 0.5f + 0.08f) };
         stops[2] = { 1.0f, D2D1::ColorF(0.95f, 0.98f, 1.00f, style.tintBottomAlpha + 0.10f) };
@@ -369,8 +379,8 @@ void LiquidGlassRenderer::DrawGlassPanel(
     // Top inner specular light catch sheen (macOS Liquid Glass crescent rim)
     Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> sheenStops;
     D2D1_GRADIENT_STOP sheenData[3] = {
-        { 0.0f,  D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.44f) },
-        { 0.45f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.14f) },
+        { 0.0f,  D2D1::ColorF(1.0f, 1.0f, 1.0f, style.darkMode ? 0.14f : 0.44f) },
+        { 0.45f, D2D1::ColorF(1.0f, 1.0f, 1.0f, style.darkMode ? 0.04f : 0.14f) },
         { 1.0f,  D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.00f) }
     };
     if (SUCCEEDED(dc->CreateGradientStopCollection(sheenData, 3, &sheenStops))) {
@@ -387,10 +397,10 @@ void LiquidGlassRenderer::DrawGlassPanel(
     // Crisp outer specular bevel rim + subtle structural inner outline
     Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> rimStops;
     D2D1_GRADIENT_STOP rimData[4] = {
-        { 0.0f,  D2D1::ColorF(1.0f, 1.0f, 1.0f, style.borderAlpha) },
-        { 0.35f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.45f) },
-        { 0.72f, D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.11f) },
-        { 1.0f,  D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.65f) }
+        { 0.0f,  D2D1::ColorF(1.0f, 1.0f, 1.0f, style.darkMode ? 0.28f : style.borderAlpha) },
+        { 0.35f, D2D1::ColorF(1.0f, 1.0f, 1.0f, style.darkMode ? 0.14f : 0.45f) },
+        { 0.72f, D2D1::ColorF(style.darkMode ? 0.0f : 0.058f, style.darkMode ? 0.0f : 0.090f, style.darkMode ? 0.0f : 0.165f, style.darkMode ? 0.25f : 0.11f) },
+        { 1.0f,  D2D1::ColorF(1.0f, 1.0f, 1.0f, style.darkMode ? 0.20f : 0.65f) }
     };
     if (SUCCEEDED(dc->CreateGradientStopCollection(rimData, 4, &rimStops))) {
         Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> rimBrush;
@@ -405,9 +415,12 @@ void LiquidGlassRenderer::DrawGlassPanel(
         }
     }
 
-    // Hairline subtle dark outer definition over pure white paper
+    // Hairline subtle outer definition
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> hairline;
-    if (SUCCEEDED(dc->CreateSolidColorBrush(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.085f), &hairline))) {
+    D2D1_COLOR_F hairCol = style.darkMode
+        ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.10f)
+        : D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.085f);
+    if (SUCCEEDED(dc->CreateSolidColorBrush(hairCol, &hairline))) {
         dc->DrawRoundedRectangle(
             D2D1::RoundedRect(D2D1::RectF(0.0f, 0.0f, rect.w, rect.h), r, r),
             hairline.Get(),

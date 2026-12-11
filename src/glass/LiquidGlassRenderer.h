@@ -21,6 +21,7 @@ struct GlassStyle {
     float shadowElevation = 1.0f;
     bool elevatedPopover = false;
     bool blueTintedAccent = false;
+    bool darkMode = false;
 };
 
 class LiquidGlassRenderer {

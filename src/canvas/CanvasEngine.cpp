@@ -1599,7 +1599,8 @@ void CanvasEngine::CompositeToDC(
     if (!dc) return;
 
     // Clean full-bleed canvas workspace fill behind paper sheet
-    dc->Clear(D2D1::ColorF(0.955f, 0.968f, 0.985f, 1.0f));
+    dc->Clear(state.darkMode ? D2D1::ColorF(0.055f, 0.068f, 0.095f, 1.0f)
+                             : D2D1::ColorF(0.955f, 0.968f, 0.985f, 1.0f));
 
     D2D1_MATRIX_3X2_F tx = D2D1::Matrix3x2F::Scale(state.zoom, state.zoom) *
                            D2D1::Matrix3x2F::Translation(state.panX, state.panY);
@@ -1659,7 +1660,9 @@ void CanvasEngine::CompositeToDC(
     // Subtle paper edge outline when zoomed out or panned away from edge
     if (!state.fillViewport || state.zoom != 1.0f || state.panX != 0.0f || state.panY != 0.0f) {
         Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> border;
-        dc->CreateSolidColorBrush(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.12f), &border);
+        dc->CreateSolidColorBrush(
+            state.darkMode ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.16f) : D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.12f),
+            &border);
         if (border) {
             dc->DrawRectangle(D2D1::RectF(0, 0, static_cast<float>(m_width), static_cast<float>(m_height)), border.Get(), 1.0f / std::max(0.25f, state.zoom));
         }

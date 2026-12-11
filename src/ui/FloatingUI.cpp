@@ -13,6 +13,11 @@ constexpr D2D1_COLOR_F kInkMuted     = { 0.392f, 0.455f, 0.545f, 1.0f }; // #647
 constexpr D2D1_COLOR_F kAppleBlue    = { 0.039f, 0.518f, 1.000f, 1.0f }; // #0A84FF
 constexpr D2D1_COLOR_F kPastelRed    = { 0.961f, 0.255f, 0.024f, 1.0f }; // #F54106
 
+inline D2D1_COLOR_F InkP(bool dark, float a = 1.0f) { return dark ? D2D1::ColorF(0.945f, 0.961f, 0.976f, a) : D2D1::ColorF(0.059f, 0.090f, 0.165f, a); }
+inline D2D1_COLOR_F InkS(bool dark, float a = 1.0f) { return dark ? D2D1::ColorF(0.796f, 0.835f, 0.882f, a) : D2D1::ColorF(0.278f, 0.333f, 0.412f, a); }
+inline D2D1_COLOR_F InkM(bool dark, float a = 1.0f) { return dark ? D2D1::ColorF(0.760f, 0.812f, 0.878f, a) : D2D1::ColorF(0.392f, 0.455f, 0.545f, a); }
+inline D2D1_COLOR_F TintSurf(bool dark, float lightA, float darkA) { return dark ? D2D1::ColorF(1.0f, 1.0f, 1.0f, darkA) : D2D1::ColorF(0.058f, 0.090f, 0.165f, lightA); }
+
 float PastelHash2D(int x, int y) {
     uint32_t n = static_cast<uint32_t>(x) * 374761393u + static_cast<uint32_t>(y) * 668265263u;
     n = (n ^ (n >> 13)) * 1274126177u;
@@ -223,7 +228,7 @@ RectF FloatingUI::ComputePopoverRect(PopoverKind kind, float viewW, float viewH)
             return { clampX(m_pillLayers.Right() - w + 24.0f, w), m_pillLayers.Bottom() + 10.0f, w, h };
         }
         case PopoverKind::Settings: {
-            float w = 236.0f, h = 218.0f;
+            float w = 236.0f, h = 248.0f;
             return { clampX(m_pillSettings.Right() - w, w), m_pillSettings.Bottom() + 10.0f, w, h };
         }
         case PopoverKind::PadCalibration: {
@@ -811,7 +816,7 @@ void FloatingUI::DrawTextLine(ID2D1DeviceContext* dc, const std::wstring& txt, c
     dc->DrawTextW(txt.c_str(), static_cast<UINT32>(txt.size()), fmt, r.ToD2D(), m_inkBrush.Get());
 }
 
-void FloatingUI::DrawColorWheelIcon(ID2D1DeviceContext* dc, float cx, float cy, float radius) {
+void FloatingUI::DrawColorWheelIcon(ID2D1DeviceContext* dc, float cx, float cy, float radius, bool darkMode) {
     if (!dc || !m_inkBrush) return;
     constexpr int segs = 24;
     for (int i = 0; i < segs; ++i) {
@@ -827,9 +832,9 @@ void FloatingUI::DrawColorWheelIcon(ID2D1DeviceContext* dc, float cx, float cy, 
             m_inkBrush.Get(), 3.6f
         );
     }
-    m_inkBrush->SetColor(D2D1::ColorF(1, 1, 1, 0.92f));
+    m_inkBrush->SetColor(darkMode ? D2D1::ColorF(0.11f, 0.14f, 0.20f, 0.95f) : D2D1::ColorF(1, 1, 1, 0.92f));
     dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius - 4.2f, radius - 4.2f), m_inkBrush.Get());
-    m_icons->DrawUIIcon(dc, UIIcon::Plus, cx, cy, 9.0f, kInkPrimary);
+    m_icons->DrawUIIcon(dc, UIIcon::Plus, cx, cy, 9.0f, InkP(darkMode));
 }
 
 void FloatingUI::Render(
@@ -843,6 +848,10 @@ void FloatingUI::Render(
     if (!dc || !m_glass || !m_icons || !m_inkBrush) return;
 
     const float scale = std::clamp(std::min(1160.0f, viewW - 36.0f) / 1142.0f, 0.82f, 1.0f);
+    const bool dark = state.darkMode;
+    const D2D1_COLOR_F inkP = InkP(dark);
+    const D2D1_COLOR_F inkS = InkS(dark);
+    const D2D1_COLOR_F inkM = InkM(dark);
 
     if (state.menuChromeProgress < 0.995f) {
 
@@ -851,18 +860,21 @@ void FloatingUI::Render(
     topPillStyle.blurStdDev = 0.55f;
     topPillStyle.refractionScale = 24.0f;
     topPillStyle.rimWidth = 14.0f;
+    topPillStyle.darkMode = dark;
 
     GlassStyle sliderStyle;
     sliderStyle.cornerRadius = 22.0f;
     sliderStyle.blurStdDev = 0.55f;
     sliderStyle.refractionScale = 30.0f;
     sliderStyle.rimWidth = 15.0f;
+    sliderStyle.darkMode = dark;
 
     GlassStyle dockStyle;
     dockStyle.cornerRadius = 28.0f;
     dockStyle.blurStdDev = 0.55f;
     dockStyle.refractionScale = 32.0f;
     dockStyle.rimWidth = 17.0f;
+    dockStyle.darkMode = dark;
 
     // =========================================================================
     // 1. MINIMAL FLOATING TOP BAR
@@ -891,17 +903,17 @@ void FloatingUI::Render(
     menuPillStyle.blueTintedAccent = (m_hoverId == "top_menu");
     m_glass->DrawGlassPanel(dc, sceneBitmap, m_pillMenu, menuPillStyle, state.glassRefraction);
     if (m_pillMenu.w >= 64.0f) {
-        m_icons->DrawUIIcon(dc, UIIcon::MenuBars, m_pillMenu.x + 18.0f, m_pillMenu.CenterY(), 13.5f, kInkPrimary);
-        DrawTextLine(dc, L"Menu", { m_pillMenu.x + 31.0f, m_pillMenu.y, m_pillMenu.w - 36.0f, m_pillMenu.h }, m_font12Semi.Get(), kInkPrimary);
+        m_icons->DrawUIIcon(dc, UIIcon::MenuBars, m_pillMenu.x + 18.0f, m_pillMenu.CenterY(), 13.5f, inkP);
+        DrawTextLine(dc, L"Menu", { m_pillMenu.x + 31.0f, m_pillMenu.y, m_pillMenu.w - 36.0f, m_pillMenu.h }, m_font12Semi.Get(), inkP);
     } else {
-        m_icons->DrawUIIcon(dc, UIIcon::MenuBars, m_pillMenu.CenterX(), m_pillMenu.CenterY(), 14.0f, kInkPrimary);
+        m_icons->DrawUIIcon(dc, UIIcon::MenuBars, m_pillMenu.CenterX(), m_pillMenu.CenterY(), 14.0f, inkP);
     }
 
     // Document title pill
     m_glass->DrawGlassPanel(dc, sceneBitmap, m_pillDoc, topPillStyle, state.glassRefraction);
-    m_icons->DrawUIIcon(dc, UIIcon::Document, m_pillDoc.x + 18.0f, m_pillDoc.CenterY(), 13.5f, kInkPrimary);
+    m_icons->DrawUIIcon(dc, UIIcon::Document, m_pillDoc.x + 18.0f, m_pillDoc.CenterY(), 13.5f, inkP);
     std::wstring title = state.docTitle + (state.dirty ? L" \u2022" : L"");
-    DrawTextLine(dc, title, { m_pillDoc.x + 31.0f, m_pillDoc.y, m_pillDoc.w - 40.0f, m_pillDoc.h }, m_font12Semi.Get(), kInkPrimary);
+    DrawTextLine(dc, title, { m_pillDoc.x + 31.0f, m_pillDoc.y, m_pillDoc.w - 40.0f, m_pillDoc.h }, m_font12Semi.Get(), inkP);
 
     // Quick Actions pill
     m_glass->DrawGlassPanel(dc, sceneBitmap, m_pillQuick, topPillStyle, state.glassRefraction);
@@ -910,10 +922,10 @@ void FloatingUI::Render(
     for (int i = 0; i < 5; ++i) {
         RectF r = { m_pillQuick.x + 6.0f + i * 30.0f, m_pillQuick.y + 3.0f, 28.0f, 28.0f };
         if (m_hoverId == qIds[i]) {
-            m_inkBrush->SetColor(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.08f));
+            m_inkBrush->SetColor(TintSurf(dark, 0.08f, 0.14f));
             dc->FillRoundedRectangle(r.ToRounded(9.0f), m_inkBrush.Get());
         }
-        m_icons->DrawUIIcon(dc, qIcons[i], r.CenterX(), r.CenterY(), 14.0f, kInkPrimary);
+        m_icons->DrawUIIcon(dc, qIcons[i], r.CenterX(), r.CenterY(), 14.0f, inkP);
     }
 
     // Center Mouse | Paint Pad · 1:1 Segmented Pill
@@ -927,17 +939,17 @@ void FloatingUI::Render(
         DrawTextLine(dc, L"Mouse", mouseSeg, m_font12Semi.Get(), D2D1::ColorF(1, 1, 1, 1), DWRITE_TEXT_ALIGNMENT_CENTER);
 
         if (m_hoverId == "mode_pad") {
-            m_inkBrush->SetColor(D2D1::ColorF(0.039f, 0.518f, 1.0f, 0.12f));
+            m_inkBrush->SetColor(D2D1::ColorF(0.039f, 0.518f, 1.0f, dark ? 0.22f : 0.12f));
             dc->FillRoundedRectangle(padSeg.ToRounded(14.0f), m_inkBrush.Get());
         }
-        m_icons->DrawUIIcon(dc, UIIcon::Touchpad, padSeg.x + 15.0f, padSeg.CenterY(), 12.5f, kInkSecondary);
-        DrawTextLine(dc, L"Paint Pad \u00B7 1:1", { padSeg.x + 25.0f, padSeg.y, padSeg.w - 28.0f, padSeg.h }, m_font11Med.Get(), kInkSecondary);
+        m_icons->DrawUIIcon(dc, UIIcon::Touchpad, padSeg.x + 15.0f, padSeg.CenterY(), 12.5f, inkS);
+        DrawTextLine(dc, L"Paint Pad \u00B7 1:1", { padSeg.x + 25.0f, padSeg.y, padSeg.w - 28.0f, padSeg.h }, m_font11Med.Get(), inkS);
     } else {
         if (m_hoverId == "mode_mouse") {
-            m_inkBrush->SetColor(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.08f));
+            m_inkBrush->SetColor(TintSurf(dark, 0.08f, 0.14f));
             dc->FillRoundedRectangle(mouseSeg.ToRounded(14.0f), m_inkBrush.Get());
         }
-        DrawTextLine(dc, L"Mouse", mouseSeg, m_font11Med.Get(), kInkSecondary, DWRITE_TEXT_ALIGNMENT_CENTER);
+        DrawTextLine(dc, L"Mouse", mouseSeg, m_font11Med.Get(), inkS, DWRITE_TEXT_ALIGNMENT_CENTER);
 
         m_inkBrush->SetColor(kAppleBlue);
         m_inkBrush->SetOpacity(1.0f);
@@ -948,43 +960,43 @@ void FloatingUI::Render(
 
     // Top-Right Canvas / Zoom Pill
     m_glass->DrawGlassPanel(dc, sceneBitmap, m_pillCanvas, topPillStyle, state.glassRefraction);
-    m_icons->DrawUIIcon(dc, UIIcon::CanvasFrame, m_pillCanvas.x + 17.0f, m_pillCanvas.CenterY(), 13.5f, kInkPrimary);
+    m_icons->DrawUIIcon(dc, UIIcon::CanvasFrame, m_pillCanvas.x + 17.0f, m_pillCanvas.CenterY(), 13.5f, inkP);
     wchar_t canvasBuf[64];
     std::swprintf(canvasBuf, 64, L"%d \u00D7 %d \u00B7 %d%%", state.canvasWidth, state.canvasHeight, static_cast<int>(std::round(state.zoom * 100.0f)));
-    DrawTextLine(dc, canvasBuf, { m_pillCanvas.x + 28.0f, m_pillCanvas.y, m_pillCanvas.w - 46.0f, m_pillCanvas.h }, m_font12Semi.Get(), kInkPrimary);
-    m_icons->DrawUIIcon(dc, UIIcon::ChevronDown, m_pillCanvas.Right() - 14.0f, m_pillCanvas.CenterY(), 10.0f, kInkSecondary);
+    DrawTextLine(dc, canvasBuf, { m_pillCanvas.x + 28.0f, m_pillCanvas.y, m_pillCanvas.w - 46.0f, m_pillCanvas.h }, m_font12Semi.Get(), inkP);
+    m_icons->DrawUIIcon(dc, UIIcon::ChevronDown, m_pillCanvas.Right() - 14.0f, m_pillCanvas.CenterY(), 10.0f, inkS);
 
     // Layers Pill
     GlassStyle layerPillStyle = topPillStyle;
     layerPillStyle.blueTintedAccent = (state.openPopover == PopoverKind::Layers);
     m_glass->DrawGlassPanel(dc, sceneBitmap, m_pillLayers, layerPillStyle, state.glassRefraction);
-    m_icons->DrawUIIcon(dc, UIIcon::Layers, m_pillLayers.x + 18.0f, m_pillLayers.CenterY(), 13.5f, kInkPrimary);
-    DrawTextLine(dc, L"Layers", { m_pillLayers.x + 30.0f, m_pillLayers.y, m_pillLayers.w - 38.0f, m_pillLayers.h }, m_font12Semi.Get(), kInkPrimary);
+    m_icons->DrawUIIcon(dc, UIIcon::Layers, m_pillLayers.x + 18.0f, m_pillLayers.CenterY(), 13.5f, inkP);
+    DrawTextLine(dc, L"Layers", { m_pillLayers.x + 30.0f, m_pillLayers.y, m_pillLayers.w - 38.0f, m_pillLayers.h }, m_font12Semi.Get(), inkP);
 
     // Grid & Settings Pill
     m_glass->DrawGlassPanel(dc, sceneBitmap, m_pillSettings, topPillStyle, state.glassRefraction);
     RectF gBtn = { m_pillSettings.x + 5.0f, m_pillSettings.y + 3.0f, 27.0f, 28.0f };
     if (state.showGrid) {
-        m_inkBrush->SetColor(D2D1::ColorF(0.039f, 0.518f, 1.0f, 0.14f));
+        m_inkBrush->SetColor(D2D1::ColorF(0.039f, 0.518f, 1.0f, dark ? 0.24f : 0.14f));
         dc->FillRoundedRectangle(gBtn.ToRounded(12.0f), m_inkBrush.Get());
     }
-    m_icons->DrawUIIcon(dc, UIIcon::Grid, gBtn.CenterX(), gBtn.CenterY(), 13.5f, state.showGrid ? kAppleBlue : kInkPrimary);
+    m_icons->DrawUIIcon(dc, UIIcon::Grid, gBtn.CenterX(), gBtn.CenterY(), 13.5f, state.showGrid ? kAppleBlue : inkP);
     RectF sBtn = { m_pillSettings.x + 34.0f, m_pillSettings.y + 3.0f, 27.0f, 28.0f };
     if (state.openPopover == PopoverKind::Settings) {
-        m_inkBrush->SetColor(D2D1::ColorF(0.039f, 0.518f, 1.0f, 0.14f));
+        m_inkBrush->SetColor(D2D1::ColorF(0.039f, 0.518f, 1.0f, dark ? 0.24f : 0.14f));
         dc->FillRoundedRectangle(sBtn.ToRounded(12.0f), m_inkBrush.Get());
     }
-    m_icons->DrawUIIcon(dc, UIIcon::Settings, sBtn.CenterX(), sBtn.CenterY(), 13.5f, kInkPrimary);
+    m_icons->DrawUIIcon(dc, UIIcon::Settings, sBtn.CenterX(), sBtn.CenterY(), 13.5f, inkP);
 
     // =========================================================================
     // 2. LEFT VERTICAL SIZE & OPACITY SLIDERS
     // =========================================================================
     auto drawVerticalSlider = [&](const RectF& panel, const RectF& track, UIIcon icon, float norm, const std::wstring& label) {
         m_glass->DrawGlassPanel(dc, sceneBitmap, panel, sliderStyle, state.glassRefraction);
-        m_icons->DrawUIIcon(dc, icon, panel.CenterX(), panel.y + 22.0f, 15.0f, kInkPrimary);
+        m_icons->DrawUIIcon(dc, icon, panel.CenterX(), panel.y + 22.0f, 15.0f, inkP);
 
         float trX = track.CenterX();
-        m_inkBrush->SetColor(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.16f));
+        m_inkBrush->SetColor(TintSurf(dark, 0.16f, 0.22f));
         dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(trX - 2.0f, track.y, trX + 2.0f, track.Bottom()), 2.0f, 2.0f), m_inkBrush.Get());
 
         float thumbY = track.Bottom() - std::clamp(norm, 0.0f, 1.0f) * track.h;
@@ -992,14 +1004,14 @@ void FloatingUI::Render(
         m_inkBrush->SetOpacity(1.0f);
         dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(trX - 2.0f, thumbY, trX + 2.0f, track.Bottom()), 2.0f, 2.0f), m_inkBrush.Get());
 
-        m_inkBrush->SetColor(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.14f));
+        m_inkBrush->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, dark ? 0.35f : 0.14f));
         dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F(trX, thumbY + 1.5f), 7.0f, 7.0f), m_inkBrush.Get());
         m_inkBrush->SetColor(D2D1::ColorF(1, 1, 1, 1));
         dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F(trX, thumbY), 6.5f, 6.5f), m_inkBrush.Get());
-        m_inkBrush->SetColor(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.12f));
+        m_inkBrush->SetColor(TintSurf(dark, 0.12f, 0.24f));
         dc->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(trX, thumbY), 6.5f, 6.5f), m_inkBrush.Get(), 0.75f);
 
-        DrawTextLine(dc, label, { panel.x, panel.Bottom() - 28.0f, panel.w, 22.0f }, m_font10Semi.Get(), kInkSecondary, DWRITE_TEXT_ALIGNMENT_CENTER);
+        DrawTextLine(dc, label, { panel.x, panel.Bottom() - 28.0f, panel.w, 22.0f }, m_font10Semi.Get(), inkS, DWRITE_TEXT_ALIGNMENT_CENTER);
     };
 
     wchar_t sizeTxt[24], opTxt[24];
@@ -1014,7 +1026,7 @@ void FloatingUI::Render(
     m_glass->DrawGlassPanel(dc, sceneBitmap, m_dockPanel, dockStyle, state.glassRefraction);
 
     auto drawDivider = [&](float divX) {
-        m_inkBrush->SetColor(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.11f));
+        m_inkBrush->SetColor(TintSurf(dark, 0.11f, 0.16f));
         dc->DrawLine(D2D1::Point2F(divX, m_dockPanel.y + 13.0f), D2D1::Point2F(divX, m_dockPanel.Bottom() - 13.0f), m_inkBrush.Get(), 1.0f);
     };
     auto drawSubCapsule = [&](const RectF& r, bool activeBlue = false) {
@@ -1023,9 +1035,9 @@ void FloatingUI::Render(
             m_inkBrush->SetOpacity(1.0f);
             dc->FillRoundedRectangle(r.ToRounded(15.0f), m_inkBrush.Get());
         } else {
-            m_inkBrush->SetColor(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.030f));
+            m_inkBrush->SetColor(TintSurf(dark, 0.030f, 0.075f));
             dc->FillRoundedRectangle(r.ToRounded(15.0f), m_inkBrush.Get());
-            m_inkBrush->SetColor(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.075f));
+            m_inkBrush->SetColor(TintSurf(dark, 0.075f, 0.130f));
             dc->DrawRoundedRectangle(r.ToRounded(15.0f), m_inkBrush.Get(), 0.85f);
         }
     };
@@ -1034,9 +1046,9 @@ void FloatingUI::Render(
     // 3.1 Selection
     bool selActive = (state.activeTool == ToolKind::SelectRect || state.activeTool == ToolKind::SelectFree);
     drawSubCapsule(m_selectionTrigger, selActive);
-    m_icons->DrawUIIcon(dc, UIIcon::SelectionMarquee, m_selectionTrigger.x + 19.0f * scale, m_selectionTrigger.CenterY(), 15.0f, selActive ? D2D1::ColorF(1, 1, 1, 1) : kInkPrimary);
-    m_icons->DrawUIIcon(dc, UIIcon::ChevronDown, m_selectionTrigger.Right() - 11.0f * scale, m_selectionTrigger.CenterY(), 9.0f, selActive ? D2D1::ColorF(1, 1, 1, 0.9f) : kInkSecondary);
-    DrawTextLine(dc, L"Selection", { m_selectionTrigger.x - 4.0f, labelY, m_selectionTrigger.w + 8.0f, 16.0f }, m_font10Semi.Get(), state.activeDockGroup == DockGroup::Selection ? kAppleBlue : kInkMuted, DWRITE_TEXT_ALIGNMENT_CENTER);
+    m_icons->DrawUIIcon(dc, UIIcon::SelectionMarquee, m_selectionTrigger.x + 19.0f * scale, m_selectionTrigger.CenterY(), 15.0f, selActive ? D2D1::ColorF(1, 1, 1, 1) : inkP);
+    m_icons->DrawUIIcon(dc, UIIcon::ChevronDown, m_selectionTrigger.Right() - 11.0f * scale, m_selectionTrigger.CenterY(), 9.0f, selActive ? D2D1::ColorF(1, 1, 1, 0.9f) : inkS);
+    DrawTextLine(dc, L"Selection", { m_selectionTrigger.x - 4.0f, labelY, m_selectionTrigger.w + 8.0f, 16.0f }, m_font10Semi.Get(), state.activeDockGroup == DockGroup::Selection ? kAppleBlue : inkM, DWRITE_TEXT_ALIGNMENT_CENTER);
     drawDivider(m_selectionTrigger.Right() + 7.0f * scale);
 
     // 3.2 Image
@@ -1049,12 +1061,12 @@ void FloatingUI::Render(
         char id[24];
         std::snprintf(id, sizeof(id), "dock_img_%d", i);
         if (m_hoverId == id) {
-            m_inkBrush->SetColor(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.08f));
+            m_inkBrush->SetColor(TintSurf(dark, 0.08f, 0.14f));
             dc->FillRoundedRectangle(r.ToRounded(8.0f), m_inkBrush.Get());
         }
-        m_icons->DrawUIIcon(dc, imgIcons[i], r.CenterX(), r.CenterY(), 13.5f, kInkPrimary);
+        m_icons->DrawUIIcon(dc, imgIcons[i], r.CenterX(), r.CenterY(), 13.5f, inkP);
     }
-    DrawTextLine(dc, L"Image", { imgCap.x, labelY, imgCap.w, 16.0f }, m_font10Semi.Get(), kInkMuted, DWRITE_TEXT_ALIGNMENT_CENTER);
+    DrawTextLine(dc, L"Image", { imgCap.x, labelY, imgCap.w, 16.0f }, m_font10Semi.Get(), inkM, DWRITE_TEXT_ALIGNMENT_CENTER);
     drawDivider(imgCap.Right() + 7.0f * scale);
 
     // 3.3 Tools
@@ -1073,23 +1085,23 @@ void FloatingUI::Render(
             m_inkBrush->SetOpacity(1.0f);
             dc->FillRoundedRectangle(r.ToRounded(9.0f), m_inkBrush.Get());
         } else if (m_hoverId == id) {
-            m_inkBrush->SetColor(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.08f));
+            m_inkBrush->SetColor(TintSurf(dark, 0.08f, 0.14f));
             dc->FillRoundedRectangle(r.ToRounded(9.0f), m_inkBrush.Get());
         }
-        m_icons->DrawUIIcon(dc, tIcons[i], r.CenterX(), r.CenterY(), 13.5f, active ? D2D1::ColorF(1, 1, 1, 1) : kInkPrimary);
+        m_icons->DrawUIIcon(dc, tIcons[i], r.CenterX(), r.CenterY(), 13.5f, active ? D2D1::ColorF(1, 1, 1, 1) : inkP);
     }
-    DrawTextLine(dc, L"Tools", { toolsCap.x, labelY, toolsCap.w, 16.0f }, m_font10Semi.Get(), state.activeDockGroup == DockGroup::Tools ? kAppleBlue : kInkMuted, DWRITE_TEXT_ALIGNMENT_CENTER);
+    DrawTextLine(dc, L"Tools", { toolsCap.x, labelY, toolsCap.w, 16.0f }, m_font10Semi.Get(), state.activeDockGroup == DockGroup::Tools ? kAppleBlue : inkM, DWRITE_TEXT_ALIGNMENT_CENTER);
     drawDivider(toolsCap.Right() + 7.0f * scale);
 
     // 3.4 Brushes Hero Pill
     bool brushActive = (state.activeTool == ToolKind::Brush || state.openPopover == PopoverKind::Brushes);
     drawSubCapsule(m_brushesTrigger, brushActive);
     UIIcon activeBrushIcon = static_cast<UIIcon>(static_cast<int>(UIIcon::BrushAcrylic) + static_cast<int>(state.activeBrush));
-    D2D1_COLOR_F bInk = brushActive ? D2D1::ColorF(1, 1, 1, 1) : kInkPrimary;
+    D2D1_COLOR_F bInk = brushActive ? D2D1::ColorF(1, 1, 1, 1) : inkP;
     m_icons->DrawUIIcon(dc, activeBrushIcon, m_brushesTrigger.x + 17.0f * scale, m_brushesTrigger.CenterY(), 14.0f, bInk);
     DrawTextLine(dc, state.ActiveBrushShortName(), { m_brushesTrigger.x + 28.0f * scale, m_brushesTrigger.y, m_brushesTrigger.w - 44.0f * scale, m_brushesTrigger.h }, m_font12Semi.Get(), bInk, DWRITE_TEXT_ALIGNMENT_CENTER);
     m_icons->DrawUIIcon(dc, state.openPopover == PopoverKind::Brushes ? UIIcon::ChevronDown : UIIcon::ChevronUp, m_brushesTrigger.Right() - 12.0f * scale, m_brushesTrigger.CenterY(), 9.5f, bInk);
-    DrawTextLine(dc, L"Brushes", { m_brushesTrigger.x, labelY, m_brushesTrigger.w, 16.0f }, m_font10Semi.Get(), state.activeDockGroup == DockGroup::Brushes ? kAppleBlue : kInkMuted, DWRITE_TEXT_ALIGNMENT_CENTER);
+    DrawTextLine(dc, L"Brushes", { m_brushesTrigger.x, labelY, m_brushesTrigger.w, 16.0f }, m_font10Semi.Get(), state.activeDockGroup == DockGroup::Brushes ? kAppleBlue : inkM, DWRITE_TEXT_ALIGNMENT_CENTER);
     drawDivider(m_brushesTrigger.Right() + 7.0f * scale);
 
     // 3.5 Shapes (21 Shapes + Outline / Fill / Stroke)
@@ -1106,33 +1118,32 @@ void FloatingUI::Render(
             m_inkBrush->SetColor(kAppleBlue);
             dc->FillRoundedRectangle(cr.ToRounded(3.5f), m_inkBrush.Get());
         }
-        m_icons->DrawShapeIcon(dc, static_cast<ShapeKind>(s), cr.CenterX(), cr.CenterY(), 9.5f, sAct ? D2D1::ColorF(1, 1, 1, 1) : kInkPrimary);
+        m_icons->DrawShapeIcon(dc, static_cast<ShapeKind>(s), cr.CenterX(), cr.CenterY(), 9.5f, sAct ? D2D1::ColorF(1, 1, 1, 1) : inkP);
     }
 
     auto drawSmallOptPill = [&](const RectF& r, UIIcon ic, bool open) {
         drawSubCapsule(r, open);
-        m_icons->DrawUIIcon(dc, ic, r.x + 12.5f * scale, r.CenterY(), 12.0f, open ? D2D1::ColorF(1, 1, 1, 1) : kInkPrimary);
-        m_icons->DrawUIIcon(dc, UIIcon::ChevronDown, r.Right() - 8.5f * scale, r.CenterY(), 8.0f, open ? D2D1::ColorF(1, 1, 1, 0.9f) : kInkSecondary);
+        m_icons->DrawUIIcon(dc, ic, r.x + 12.5f * scale, r.CenterY(), 12.0f, open ? D2D1::ColorF(1, 1, 1, 1) : inkP);
+        m_icons->DrawUIIcon(dc, UIIcon::ChevronDown, r.Right() - 8.5f * scale, r.CenterY(), 8.0f, open ? D2D1::ColorF(1, 1, 1, 0.9f) : inkS);
     };
     drawSmallOptPill(m_outlineTrigger,   UIIcon::ShapeOutline,      state.openPopover == PopoverKind::ShapeOutline);
     drawSmallOptPill(m_fillTrigger,      UIIcon::ShapeFill,         state.openPopover == PopoverKind::ShapeFill);
     drawSmallOptPill(m_thicknessTrigger, UIIcon::ShapeStrokeWeight, state.openPopover == PopoverKind::ShapeThickness);
-    DrawTextLine(dc, L"Shapes", { shpGrid.x, labelY, (m_thicknessTrigger.Right() - shpGrid.x), 16.0f }, m_font10Semi.Get(), state.activeDockGroup == DockGroup::Shapes ? kAppleBlue : kInkMuted, DWRITE_TEXT_ALIGNMENT_CENTER);
+    DrawTextLine(dc, L"Shapes", { shpGrid.x, labelY, (m_thicknessTrigger.Right() - shpGrid.x), 16.0f }, m_font10Semi.Get(), state.activeDockGroup == DockGroup::Shapes ? kAppleBlue : inkM, DWRITE_TEXT_ALIGNMENT_CENTER);
     drawDivider(m_thicknessTrigger.Right() + 7.0f * scale);
 
     // 3.6 Colours (Dual Active Swatches + 20 MS Paint Swatches + Rainbow Wheel)
     float colX = m_thicknessTrigger.Right() + 14.0f * scale;
-    // Color 2 behind
     D2D1_POINT_2F c2Pt = D2D1::Point2F(colX + 24.0f, m_dockPanel.y + 32.0f);
     m_inkBrush->SetColor(state.color2.ToD2D());
     dc->FillEllipse(D2D1::Ellipse(c2Pt, 8.5f, 8.5f), m_inkBrush.Get());
-    m_inkBrush->SetColor(state.activeColorSlot == 2 ? kAppleBlue : D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.22f));
+    m_inkBrush->SetColor(state.activeColorSlot == 2 ? kAppleBlue : TintSurf(dark, 0.22f, 0.35f));
     dc->DrawEllipse(D2D1::Ellipse(c2Pt, 8.5f, 8.5f), m_inkBrush.Get(), state.activeColorSlot == 2 ? 2.0f : 1.0f);
-    // Color 1 front
+
     D2D1_POINT_2F c1Pt = D2D1::Point2F(colX + 13.0f, m_dockPanel.y + 21.0f);
     m_inkBrush->SetColor(state.color1.ToD2D());
     dc->FillEllipse(D2D1::Ellipse(c1Pt, 11.5f, 11.5f), m_inkBrush.Get());
-    m_inkBrush->SetColor(state.activeColorSlot == 1 ? kAppleBlue : D2D1::ColorF(1, 1, 1, 0.9f));
+    m_inkBrush->SetColor(state.activeColorSlot == 1 ? kAppleBlue : D2D1::ColorF(1, 1, 1, dark ? 0.72f : 0.90f));
     dc->DrawEllipse(D2D1::Ellipse(c1Pt, 12.0f, 12.0f), m_inkBrush.Get(), state.activeColorSlot == 1 ? 2.1f : 1.2f);
 
     float palX = colX + 40.0f * scale;
@@ -1146,12 +1157,12 @@ void FloatingUI::Render(
         m_inkBrush->SetColor(ColorF4::FromHex(kMsPaintPaletteHex[idx]).ToD2D());
         dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F(scx, scy), sr, sr), m_inkBrush.Get());
         bool palFocused = (state.activeDockGroup == DockGroup::Colours && state.activePaletteIndex == idx);
-        m_inkBrush->SetColor(palFocused ? kAppleBlue : D2D1::ColorF(0.058f, 0.090f, 0.165f, idx == 10 ? 0.28f : 0.16f));
+        m_inkBrush->SetColor(palFocused ? kAppleBlue : TintSurf(dark, idx == 10 ? 0.28f : 0.16f, idx == 0 ? 0.36f : 0.22f));
         dc->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(scx, scy), palFocused ? sr + 1.5f : sr, palFocused ? sr + 1.5f : sr), m_inkBrush.Get(), palFocused ? 2.0f : (idx == 10 ? 1.0f : 0.75f));
     }
 
-    DrawColorWheelIcon(dc, m_colorWheelTrigger.CenterX(), m_colorWheelTrigger.CenterY(), 12.5f);
-    DrawTextLine(dc, L"Colours", { colX, labelY, (m_colorWheelTrigger.Right() - colX), 16.0f }, m_font10Semi.Get(), state.activeDockGroup == DockGroup::Colours ? kAppleBlue : kInkMuted, DWRITE_TEXT_ALIGNMENT_CENTER);
+    DrawColorWheelIcon(dc, m_colorWheelTrigger.CenterX(), m_colorWheelTrigger.CenterY(), 12.5f, dark);
+    DrawTextLine(dc, L"Colours", { colX, labelY, (m_colorWheelTrigger.Right() - colX), 16.0f }, m_font10Semi.Get(), state.activeDockGroup == DockGroup::Colours ? kAppleBlue : inkM, DWRITE_TEXT_ALIGNMENT_CENTER);
 
     // =========================================================================
     // 4. SPRING-ANIMATED DROP-UP / DROP-DOWN POPOVER
@@ -1186,6 +1197,7 @@ void FloatingUI::Render(
         popStyle.shadowOpacity = tSmooth;
         popStyle.shadowElevation = std::clamp(t, 0.0f, 1.25f);
         popStyle.elevatedPopover = true;
+        popStyle.darkMode = dark;
 
         m_glass->DrawGlassPanel(dc, sceneBitmap, targetR, popStyle, state.glassRefraction);
         float contentFade = std::clamp((tClamped - 0.12f) / 0.45f, 0.0f, 1.0f);
@@ -1225,8 +1237,9 @@ void FloatingUI::Render(
         GlassStyle ts = topPillStyle;
         ts.tintTopAlpha = 0.55f;
         ts.tintBottomAlpha = 0.38f;
+        ts.darkMode = dark;
         m_glass->DrawGlassPanel(dc, sceneBitmap, toastR, ts, state.glassRefraction);
-        DrawTextLine(dc, state.toastMessage, toastR, m_font12Semi.Get(), kInkPrimary, DWRITE_TEXT_ALIGNMENT_CENTER);
+        DrawTextLine(dc, state.toastMessage, toastR, m_font12Semi.Get(), inkP, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     } // end if (state.menuChromeProgress < 0.995f)
 
@@ -1485,8 +1498,8 @@ void FloatingUI::RenderMenuOverlay(ID2D1DeviceContext* dc, float viewW, float vi
 
     // Smoked warm-obsidian translucent card ensures >9:1 white text contrast over bright red pastel
     float listTop = cardY + 84.0f;
-    float rowH = std::clamp((viewH - 250.0f) / 10.5f, 30.0f, 37.0f);
-    float cardH = 26.0f + 4.0f * (rowH + 4.0f) + 28.0f + 4.0f * (rowH + 5.0f) + 14.0f;
+    float rowH = std::clamp((viewH - 275.0f) / 11.8f, 28.0f, 34.0f);
+    float cardH = 26.0f + 4.0f * (rowH + 4.0f) + 28.0f + 5.0f * (rowH + 5.0f) + 12.0f;
     RectF cardR = { cardX, listTop, cardW, cardH };
 
     m_inkBrush->SetColor(D2D1::ColorF(0.08f, 0.04f, 0.03f, 0.56f * a));
@@ -1558,7 +1571,10 @@ void FloatingUI::RenderMenuOverlay(ID2D1DeviceContext* dc, float viewW, float vi
     drawHalfTile("m_grid",  { px + halfW + 8, py, halfW, rowH }, UIIcon::Grid,         state.showGrid ? L"Grid: On" : L"Grid: Off", state.showGrid, false, [this]() { if (m_cb.onToggleGrid) m_cb.onToggleGrid(); });
     py += rowH + 5.0f;
     drawHalfTile("m_glass", { px,             py, halfW, rowH }, UIIcon::Settings,     state.glassRefraction ? L"Glass Lens: On" : L"Glass Lens: Off", state.glassRefraction, false, [this]() { if (m_cb.onToggleRefraction) m_cb.onToggleRefraction(); });
-    drawHalfTile("m_wave",  { px + halfW + 8, py, halfW, rowH }, UIIcon::BrushAcrylic, L"Sample Waves",       false,               false, [this]() { if (m_cb.onPaintDemoWaves) m_cb.onPaintDemoWaves(); if (m_cb.onCloseMenu) m_cb.onCloseMenu(); });
+    drawHalfTile("m_dark",  { px + halfW + 8, py, halfW, rowH }, UIIcon::InvertColors, state.darkMode ? L"Dark Mode: On" : L"Dark Mode: Off", state.darkMode, false, [this]() { if (m_cb.onToggleDarkMode) m_cb.onToggleDarkMode(); });
+    py += rowH + 5.0f;
+    drawHalfTile("m_wave",  { px,             py, halfW, rowH }, UIIcon::BrushAcrylic, L"Sample Waves",       false,               false, [this]() { if (m_cb.onPaintDemoWaves) m_cb.onPaintDemoWaves(); if (m_cb.onCloseMenu) m_cb.onCloseMenu(); });
+    drawHalfTile("m_reset", { px + halfW + 8, py, halfW, rowH }, UIIcon::CanvasFrame,  L"Reset View",         false,               false, [this]() { if (m_cb.onResetView) m_cb.onResetView(); if (m_cb.onCloseMenu) m_cb.onCloseMenu(); });
     py += rowH + 5.0f;
     drawHalfTile("m_clr",   { px,             py, halfW, rowH }, UIIcon::Trash,        L"Clear Canvas",       false,               true,  [this]() { if (m_cb.onClearCanvas) m_cb.onClearCanvas(); if (m_cb.onCloseMenu) m_cb.onCloseMenu(); });
     drawHalfTile("m_quit",  { px + halfW + 8, py, halfW, rowH }, UIIcon::CloseX,       L"Exit Drawmee",       false,               true,  [this]() { if (m_cb.onClose) m_cb.onClose(); });
@@ -1646,13 +1662,15 @@ void FloatingUI::RenderImageLinesPrompt(ID2D1DeviceContext* dc, ID2D1Bitmap1* sc
     ps.shadowOpacity = tSmooth;
     ps.shadowElevation = std::clamp(t, 0.0f, 1.2f);
     ps.elevatedPopover = true;
+    ps.darkMode = state.darkMode;
 
     m_glass->DrawGlassPanel(dc, sceneBitmap, targetR, ps, state.glassRefraction);
 
     float ca = std::clamp((tClamped - 0.1f) / 0.45f, 0.0f, 1.0f);
     if (ca > 0.01f) {
-        DrawTextLine(dc, L"DRAWING DETECTED ON IMAGE", { targetR.x + 14.0f, targetR.y + 12.0f, targetR.w - 28.0f, 15.0f }, m_font10Semi.Get(), D2D1::ColorF(0.392f, 0.455f, 0.545f, ca));
-        DrawTextLine(dc, L"Include lines with this image?", { targetR.x + 14.0f, targetR.y + 30.0f, targetR.w - 28.0f, 22.0f }, m_font13Semi.Get(), D2D1::ColorF(0.059f, 0.090f, 0.165f, ca));
+        bool dark = state.darkMode;
+        DrawTextLine(dc, L"DRAWING DETECTED ON IMAGE", { targetR.x + 14.0f, targetR.y + 12.0f, targetR.w - 28.0f, 15.0f }, m_font10Semi.Get(), InkM(dark, ca));
+        DrawTextLine(dc, L"Include lines with this image?", { targetR.x + 14.0f, targetR.y + 30.0f, targetR.w - 28.0f, 22.0f }, m_font13Semi.Get(), InkP(dark, ca));
 
         float bw = (targetR.w - 36.0f) * 0.5f;
         RectF btnYes = { targetR.x + 14.0f, targetR.y + 62.0f, bw, 36.0f };
@@ -1665,9 +1683,9 @@ void FloatingUI::RenderImageLinesPrompt(ID2D1DeviceContext* dc, ID2D1Bitmap1* sc
         dc->FillRoundedRectangle(btnYes.ToRounded(10.0f), m_inkBrush.Get());
         DrawTextLine(dc, L"Include Lines", btnYes, m_font12Semi.Get(), D2D1::ColorF(1, 1, 1, ca), DWRITE_TEXT_ALIGNMENT_CENTER);
 
-        m_inkBrush->SetColor(D2D1::ColorF(0.059f, 0.090f, 0.165f, (hovNo ? 0.14f : 0.07f) * ca));
+        m_inkBrush->SetColor(TintSurf(dark, (hovNo ? 0.14f : 0.07f) * ca, (hovNo ? 0.18f : 0.10f) * ca));
         dc->FillRoundedRectangle(btnNo.ToRounded(10.0f), m_inkBrush.Get());
-        DrawTextLine(dc, L"Image Only", btnNo, m_font12Semi.Get(), D2D1::ColorF(0.059f, 0.090f, 0.165f, ca), DWRITE_TEXT_ALIGNMENT_CENTER);
+        DrawTextLine(dc, L"Image Only", btnNo, m_font12Semi.Get(), InkP(dark, ca), DWRITE_TEXT_ALIGNMENT_CENTER);
 
         m_promptHits.push_back({ "il_yes", btnYes, [this](int) { if (m_cb.onResolveImageLinesPrompt) m_cb.onResolveImageLinesPrompt(true); }, L"" });
         m_promptHits.push_back({ "il_no",  btnNo,  [this](int) { if (m_cb.onResolveImageLinesPrompt) m_cb.onResolveImageLinesPrompt(false); }, L"" });
@@ -1708,14 +1726,16 @@ void FloatingUI::RenderExitPrompt(ID2D1DeviceContext* dc, ID2D1Bitmap1* sceneBit
     es.shadowOpacity = tSmooth;
     es.shadowElevation = std::clamp(t, 0.0f, 1.25f);
     es.elevatedPopover = true;
+    es.darkMode = state.darkMode;
 
     m_glass->DrawGlassPanel(dc, sceneBitmap, targetR, es, state.glassRefraction);
 
     float ca = std::clamp((tClamped - 0.1f) / 0.45f, 0.0f, 1.0f);
     if (ca > 0.01f) {
+        bool dark = state.darkMode;
         std::wstring title = L"Save changes to " + state.docTitle + L"?";
-        DrawTextLine(dc, title, { targetR.x + 20.0f, targetR.y + 18.0f, targetR.w - 40.0f, 24.0f }, m_font15Semi.Get(), D2D1::ColorF(0.059f, 0.090f, 0.165f, ca));
-        DrawTextLine(dc, L"Your recent edits will be lost if you close without saving.", { targetR.x + 20.0f, targetR.y + 44.0f, targetR.w - 40.0f, 20.0f }, m_font12Reg.Get(), D2D1::ColorF(0.278f, 0.333f, 0.412f, ca));
+        DrawTextLine(dc, title, { targetR.x + 20.0f, targetR.y + 18.0f, targetR.w - 40.0f, 24.0f }, m_font15Semi.Get(), InkP(dark, ca));
+        DrawTextLine(dc, L"Your recent edits will be lost if you close without saving.", { targetR.x + 20.0f, targetR.y + 44.0f, targetR.w - 40.0f, 20.0f }, m_font12Reg.Get(), InkS(dark, ca));
 
         float gap = 8.0f;
         float bw = (targetR.w - 40.0f - 2.0f * gap) / 3.0f;
@@ -1728,13 +1748,13 @@ void FloatingUI::RenderExitPrompt(ID2D1DeviceContext* dc, ID2D1Bitmap1* sceneBit
         bool hovDont   = (m_hoverId == "ex_dont");
         bool hovSave   = (m_hoverId == "ex_save");
 
-        m_inkBrush->SetColor(D2D1::ColorF(0.059f, 0.090f, 0.165f, (hovCancel ? 0.14f : 0.07f) * ca));
+        m_inkBrush->SetColor(TintSurf(dark, (hovCancel ? 0.14f : 0.07f) * ca, (hovCancel ? 0.18f : 0.10f) * ca));
         dc->FillRoundedRectangle(btnCancel.ToRounded(10.0f), m_inkBrush.Get());
-        DrawTextLine(dc, L"Cancel", btnCancel, m_font12Semi.Get(), D2D1::ColorF(0.059f, 0.090f, 0.165f, ca), DWRITE_TEXT_ALIGNMENT_CENTER);
+        DrawTextLine(dc, L"Cancel", btnCancel, m_font12Semi.Get(), InkP(dark, ca), DWRITE_TEXT_ALIGNMENT_CENTER);
 
-        m_inkBrush->SetColor(D2D1::ColorF(0.92f, 0.22f, 0.18f, (hovDont ? 0.18f : 0.08f) * ca));
+        m_inkBrush->SetColor(D2D1::ColorF(0.92f, 0.22f, 0.18f, (hovDont ? 0.24f : (dark ? 0.16f : 0.08f)) * ca));
         dc->FillRoundedRectangle(btnDontSave.ToRounded(10.0f), m_inkBrush.Get());
-        DrawTextLine(dc, L"Don't Save", btnDontSave, m_font12Semi.Get(), D2D1::ColorF(0.84f, 0.16f, 0.14f, ca), DWRITE_TEXT_ALIGNMENT_CENTER);
+        DrawTextLine(dc, L"Don't Save", btnDontSave, m_font12Semi.Get(), dark ? D2D1::ColorF(1.0f, 0.45f, 0.42f, ca) : D2D1::ColorF(0.84f, 0.16f, 0.14f, ca), DWRITE_TEXT_ALIGNMENT_CENTER);
 
         m_inkBrush->SetColor(D2D1::ColorF(0.039f, 0.518f, 1.000f, (hovSave ? 1.0f : 0.92f) * ca));
         dc->FillRoundedRectangle(btnSave.ToRounded(10.0f), m_inkBrush.Get());
@@ -1772,9 +1792,11 @@ void FloatingUI::RenderContextMenu(ID2D1DeviceContext* dc, ID2D1Bitmap1* sceneBi
     cmStyle.shadowOpacity = tSmooth;
     cmStyle.shadowElevation = std::clamp(t, 0.0f, 1.25f);
     cmStyle.elevatedPopover = true;
+    cmStyle.darkMode = state.darkMode;
 
     m_glass->DrawGlassPanel(dc, sceneBitmap, targetR, cmStyle, state.glassRefraction);
 
+    const bool dark = state.darkMode;
     float contentFade = std::clamp((tClamped - 0.10f) / 0.45f, 0.0f, 1.0f);
     if (contentFade > 0.01f) {
         D2D1_LAYER_PARAMETERS1 clp = D2D1::LayerParameters1(
@@ -1791,17 +1813,17 @@ void FloatingUI::RenderContextMenu(ID2D1DeviceContext* dc, ID2D1Bitmap1* sceneBi
         auto drawRow = [&](const std::string& id, const RectF& rr, UIIcon icon, const std::wstring& label, const std::wstring& hint, bool accent, std::function<void()> fn) {
             bool hov = (m_hoverId == id);
             if (accent) {
-                m_inkBrush->SetColor(D2D1::ColorF(0.039f, 0.518f, 1.0f, hov ? 0.20f : 0.11f));
+                m_inkBrush->SetColor(D2D1::ColorF(0.039f, 0.518f, 1.0f, hov ? 0.24f : (dark ? 0.18f : 0.11f)));
                 dc->FillRoundedRectangle(rr.ToRounded(9.0f), m_inkBrush.Get());
             } else if (hov) {
-                m_inkBrush->SetColor(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.07f));
+                m_inkBrush->SetColor(TintSurf(dark, 0.07f, 0.12f));
                 dc->FillRoundedRectangle(rr.ToRounded(9.0f), m_inkBrush.Get());
             }
-            D2D1_COLOR_F ink = accent ? kAppleBlue : kInkPrimary;
+            D2D1_COLOR_F ink = accent ? kAppleBlue : InkP(dark);
             m_icons->DrawUIIcon(dc, icon, rr.x + 15.0f, rr.CenterY(), 13.5f, ink);
             DrawTextLine(dc, label, { rr.x + 32.0f, rr.y, rr.w - 72.0f, rr.h }, m_font12Semi.Get(), ink);
             if (!hint.empty()) {
-                DrawTextLine(dc, hint, { rr.Right() - 48.0f, rr.y, 40.0f, rr.h }, m_font10Semi.Get(), kInkMuted, DWRITE_TEXT_ALIGNMENT_TRAILING);
+                DrawTextLine(dc, hint, { rr.Right() - 48.0f, rr.y, 40.0f, rr.h }, m_font10Semi.Get(), InkM(dark), DWRITE_TEXT_ALIGNMENT_TRAILING);
             }
             m_ctxHits.push_back({ id, rr, [f = std::move(fn)](int) { if (f) f(); }, L"" });
         };
@@ -1809,16 +1831,16 @@ void FloatingUI::RenderContextMenu(ID2D1DeviceContext* dc, ID2D1Bitmap1* sceneBi
         auto drawHalf = [&](const std::string& id, const RectF& rr, UIIcon icon, const std::wstring& label, bool active, std::function<void()> fn) {
             bool hov = (m_hoverId == id);
             if (active) {
-                m_inkBrush->SetColor(D2D1::ColorF(0.039f, 0.518f, 1.0f, hov ? 0.22f : 0.13f));
+                m_inkBrush->SetColor(D2D1::ColorF(0.039f, 0.518f, 1.0f, hov ? 0.24f : (dark ? 0.18f : 0.13f)));
                 dc->FillRoundedRectangle(rr.ToRounded(8.0f), m_inkBrush.Get());
             } else if (hov) {
-                m_inkBrush->SetColor(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.07f));
+                m_inkBrush->SetColor(TintSurf(dark, 0.07f, 0.12f));
                 dc->FillRoundedRectangle(rr.ToRounded(8.0f), m_inkBrush.Get());
             } else {
-                m_inkBrush->SetColor(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.035f));
+                m_inkBrush->SetColor(TintSurf(dark, 0.035f, 0.065f));
                 dc->FillRoundedRectangle(rr.ToRounded(8.0f), m_inkBrush.Get());
             }
-            D2D1_COLOR_F ink = active ? kAppleBlue : kInkPrimary;
+            D2D1_COLOR_F ink = active ? kAppleBlue : InkP(dark);
             m_icons->DrawUIIcon(dc, icon, rr.x + 13.0f, rr.CenterY(), 12.5f, ink);
             DrawTextLine(dc, label, { rr.x + 26.0f, rr.y, rr.w - 30.0f, rr.h }, m_font11Med.Get(), ink);
             m_ctxHits.push_back({ id, rr, [f = std::move(fn)](int) { if (f) f(); }, L"" });
@@ -1893,6 +1915,10 @@ void FloatingUI::RenderContextMenu(ID2D1DeviceContext* dc, ID2D1Bitmap1* sceneBi
 
 void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind, const RectF& r, const AppState& state) {
     m_popoverHits.clear();
+    const bool dark = state.darkMode;
+    const D2D1_COLOR_F inkP = InkP(dark);
+    const D2D1_COLOR_F inkS = InkS(dark);
+    const D2D1_COLOR_F inkM = InkM(dark);
 
     auto drawMenuRow = [&](const std::string& id, const RectF& rowR, UIIcon icon, const std::wstring& label, const std::wstring& rightHint, bool selected, std::function<void(int)> action) {
         if (selected) {
@@ -1900,17 +1926,17 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
             m_inkBrush->SetOpacity(1.0f);
             dc->FillRoundedRectangle(rowR.ToRounded(10.0f), m_inkBrush.Get());
         } else if (m_hoverId == id) {
-            m_inkBrush->SetColor(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.07f));
+            m_inkBrush->SetColor(TintSurf(dark, 0.07f, 0.12f));
             dc->FillRoundedRectangle(rowR.ToRounded(10.0f), m_inkBrush.Get());
         }
-        D2D1_COLOR_F ink = selected ? D2D1::ColorF(1, 1, 1, 1) : kInkPrimary;
+        D2D1_COLOR_F ink = selected ? D2D1::ColorF(1, 1, 1, 1) : inkP;
         if (selected) {
             m_icons->DrawUIIcon(dc, UIIcon::Checkmark, rowR.x + 14.0f, rowR.CenterY(), 11.0f, ink);
         }
         m_icons->DrawUIIcon(dc, icon, rowR.x + (selected ? 34.0f : 18.0f), rowR.CenterY(), 13.5f, ink);
         DrawTextLine(dc, label, { rowR.x + (selected ? 48.0f : 36.0f), rowR.y, rowR.w - 86.0f, rowR.h }, m_font12Semi.Get(), ink);
         if (!rightHint.empty()) {
-            DrawTextLine(dc, rightHint, { rowR.Right() - 56.0f, rowR.y, 44.0f, rowR.h }, m_font11Med.Get(), selected ? D2D1::ColorF(1, 1, 1, 0.85f) : kInkMuted, DWRITE_TEXT_ALIGNMENT_TRAILING);
+            DrawTextLine(dc, rightHint, { rowR.Right() - 56.0f, rowR.y, 44.0f, rowR.h }, m_font11Med.Get(), selected ? D2D1::ColorF(1, 1, 1, 0.85f) : inkM, DWRITE_TEXT_ALIGNMENT_TRAILING);
         }
         m_popoverHits.push_back({ id, rowR, std::move(action) });
     };
@@ -1921,19 +1947,19 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
             float pw = r.w - 24.0f;
             float py = r.y + 12.0f;
 
-            DrawTextLine(dc, L"TOUCHPAD INPUT", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), kInkMuted);
+            DrawTextLine(dc, L"TOUCHPAD INPUT", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), inkM);
             py += 20.0f;
 
             // Paint Pad (1:1) live switch row
             RectF padRow = { px, py, pw, 34.0f };
-            m_inkBrush->SetColor(state.paintPadEnabled ? D2D1::ColorF(0.039f, 0.518f, 1.0f, 0.10f) : D2D1::ColorF(1, 1, 1, 0.36f));
+            m_inkBrush->SetColor(state.paintPadEnabled ? D2D1::ColorF(0.039f, 0.518f, 1.0f, dark ? 0.22f : 0.10f) : TintSurf(dark, 0.04f, 0.08f));
             dc->FillRoundedRectangle(padRow.ToRounded(10.0f), m_inkBrush.Get());
-            m_icons->DrawUIIcon(dc, UIIcon::Touchpad, padRow.x + 16.0f, padRow.CenterY(), 14.0f, state.paintPadEnabled ? kAppleBlue : kInkPrimary);
-            DrawTextLine(dc, L"Paint Pad (1:1)", { padRow.x + 34.0f, padRow.y, pw - 86.0f, 34.0f }, m_font12Semi.Get(), kInkPrimary);
+            m_icons->DrawUIIcon(dc, UIIcon::Touchpad, padRow.x + 16.0f, padRow.CenterY(), 14.0f, state.paintPadEnabled ? kAppleBlue : inkP);
+            DrawTextLine(dc, L"Paint Pad (1:1)", { padRow.x + 34.0f, padRow.y, pw - 86.0f, 34.0f }, m_font12Semi.Get(), inkP);
 
             // Interactive pill toggle switch
             RectF swR = { padRow.Right() - 42.0f, padRow.CenterY() - 9.0f, 34.0f, 18.0f };
-            m_inkBrush->SetColor(state.paintPadEnabled ? kAppleBlue : D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.18f));
+            m_inkBrush->SetColor(state.paintPadEnabled ? kAppleBlue : TintSurf(dark, 0.18f, 0.24f));
             dc->FillRoundedRectangle(swR.ToRounded(9.0f), m_inkBrush.Get());
             m_inkBrush->SetColor(D2D1::ColorF(1, 1, 1, 0.98f));
             float knobX = state.paintPadEnabled ? (swR.Right() - 9.0f) : (swR.x + 9.0f);
@@ -1946,23 +1972,23 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
 
             RectF calRow = { px, py, pw, 30.0f };
             if (m_hoverId == "pop_cal_open") {
-                m_inkBrush->SetColor(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.07f));
+                m_inkBrush->SetColor(TintSurf(dark, 0.07f, 0.12f));
                 dc->FillRoundedRectangle(calRow.ToRounded(10.0f), m_inkBrush.Get());
             }
-            m_icons->DrawUIIcon(dc, UIIcon::CalibrationDial, calRow.x + 16.0f, calRow.CenterY(), 13.5f, kInkSecondary);
-            DrawTextLine(dc, L"Scroll Ratio Calibration", { calRow.x + 34.0f, calRow.y, pw - 56.0f, 30.0f }, m_font12Reg.Get(), kInkSecondary);
-            m_icons->DrawUIIcon(dc, UIIcon::ChevronRight, calRow.Right() - 12.0f, calRow.CenterY(), 9.0f, kInkMuted);
+            m_icons->DrawUIIcon(dc, UIIcon::CalibrationDial, calRow.x + 16.0f, calRow.CenterY(), 13.5f, inkS);
+            DrawTextLine(dc, L"Scroll Ratio Calibration", { calRow.x + 34.0f, calRow.y, pw - 56.0f, 30.0f }, m_font12Reg.Get(), inkS);
+            m_icons->DrawUIIcon(dc, UIIcon::ChevronRight, calRow.Right() - 12.0f, calRow.CenterY(), 9.0f, inkM);
             m_popoverHits.push_back({ "pop_cal_open", calRow, [&](int) {
                 TogglePopover(PopoverKind::PadCalibration, const_cast<AppState&>(state));
             } });
             py += 34.0f;
 
             // Thin divider
-            m_inkBrush->SetColor(D2D1::ColorF(0.058f, 0.090f, 0.165f, 0.10f));
+            m_inkBrush->SetColor(TintSurf(dark, 0.10f, 0.14f));
             dc->DrawLine(D2D1::Point2F(px + 2.0f, py + 4.0f), D2D1::Point2F(r.Right() - 14.0f, py + 4.0f), m_inkBrush.Get(), 1.0f);
             py += 10.0f;
 
-            DrawTextLine(dc, L"BRUSHES & NIBS", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), kInkMuted);
+            DrawTextLine(dc, L"BRUSHES & NIBS", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), inkM);
             py += 20.0f;
 
             struct BrushEntry { BrushKind kind; UIIcon icon; const wchar_t* name; const wchar_t* key; };
@@ -1992,7 +2018,7 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
 
         case PopoverKind::SelectionMenu: {
             float px = r.x + 12.0f, pw = r.w - 24.0f, py = r.y + 12.0f;
-            DrawTextLine(dc, L"SELECTION", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), kInkMuted);
+            DrawTextLine(dc, L"SELECTION", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), inkM);
             py += 20.0f;
             drawMenuRow("sel_rect", { px, py, pw, 30.0f }, UIIcon::SelectionMarquee, L"Rectangular Select", L"", state.activeTool == ToolKind::SelectRect, [&](int) {
                 auto& st = const_cast<AppState&>(state);
@@ -2020,7 +2046,7 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
 
         case PopoverKind::RotateMenu: {
             float px = r.x + 12.0f, pw = r.w - 24.0f, py = r.y + 12.0f;
-            DrawTextLine(dc, L"ROTATE CANVAS", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), kInkMuted);
+            DrawTextLine(dc, L"ROTATE CANVAS", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), inkM);
             py += 20.0f;
             drawMenuRow("rot_90", { px, py, pw, 28.0f }, UIIcon::RotateCW, L"Rotate Right 90\u00B0", L"", false, [&](int) {
                 ClosePopover(const_cast<AppState&>(state));
@@ -2039,7 +2065,7 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
 
         case PopoverKind::FlipMenu: {
             float px = r.x + 12.0f, pw = r.w - 24.0f, py = r.y + 12.0f;
-            DrawTextLine(dc, L"FLIP CANVAS", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), kInkMuted);
+            DrawTextLine(dc, L"FLIP CANVAS", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), inkM);
             py += 20.0f;
             drawMenuRow("flip_h", { px, py, pw, 28.0f }, UIIcon::FlipH, L"Flip Horizontal", L"", false, [&](int) {
                 ClosePopover(const_cast<AppState&>(state));
@@ -2054,7 +2080,7 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
 
         case PopoverKind::ResizeCanvas: {
             float px = r.x + 12.0f, pw = r.w - 24.0f, py = r.y + 12.0f;
-            DrawTextLine(dc, L"RESIZE CANVAS", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), kInkMuted);
+            DrawTextLine(dc, L"RESIZE CANVAS", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), inkM);
             py += 20.0f;
             const std::pair<int, int> presets[4] = { {1152, 648}, {1280, 720}, {1440, 844}, {1920, 1080} };
             for (int i = 0; i < 4; ++i) {
@@ -2077,7 +2103,7 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
 
         case PopoverKind::ShapeOutline: {
             float px = r.x + 12.0f, pw = r.w - 24.0f, py = r.y + 12.0f;
-            DrawTextLine(dc, L"SHAPE OUTLINE", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), kInkMuted);
+            DrawTextLine(dc, L"SHAPE OUTLINE", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), inkM);
             py += 20.0f;
             const std::pair<ShapeOutlineStyle, const wchar_t*> opts[4] = {
                 { ShapeOutlineStyle::Solid, L"Solid Colour" },
@@ -2098,7 +2124,7 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
 
         case PopoverKind::ShapeFill: {
             float px = r.x + 12.0f, pw = r.w - 24.0f, py = r.y + 12.0f;
-            DrawTextLine(dc, L"SHAPE FILL (COLOR 2)", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), kInkMuted);
+            DrawTextLine(dc, L"SHAPE FILL (COLOR 2)", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), inkM);
             py += 20.0f;
             const std::pair<ShapeFillStyle, const wchar_t*> opts[3] = {
                 { ShapeFillStyle::None, L"No Fill" },
@@ -2118,7 +2144,7 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
 
         case PopoverKind::ShapeThickness: {
             float px = r.x + 12.0f, pw = r.w - 24.0f, py = r.y + 12.0f;
-            DrawTextLine(dc, L"STROKE WIDTH", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), kInkMuted);
+            DrawTextLine(dc, L"STROKE WIDTH", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), inkM);
             py += 20.0f;
             const float sizes[5] = { 1.0f, 3.0f, 5.0f, 8.0f, 12.0f };
             for (int i = 0; i < 5; ++i) {
@@ -2135,7 +2161,7 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
 
         case PopoverKind::ColorPicker: {
             float px = r.x + 14.0f, pw = r.w - 28.0f, py = r.y + 12.0f;
-            DrawTextLine(dc, state.activeColorSlot == 2 ? L"COLOR 2 PICKER" : L"COLOR 1 PICKER", { px, py, pw, 16.0f }, m_font10Semi.Get(), kInkMuted);
+            DrawTextLine(dc, state.activeColorSlot == 2 ? L"COLOR 2 PICKER" : L"COLOR 1 PICKER", { px, py, pw, 16.0f }, m_font10Semi.Get(), inkM);
             py += 22.0f;
 
             // SV Square bitmap generated per Hue
@@ -2209,7 +2235,7 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
             wchar_t hexBuf[32];
             uint32_t bgra = cur.ToBGRA8();
             std::swprintf(hexBuf, 32, L"#%02X%02X%02X", (bgra >> 16) & 0xFF, (bgra >> 8) & 0xFF, bgra & 0xFF);
-            DrawTextLine(dc, hexBuf, { swPrev.Right() + 10.0f, swPrev.y, 110.0f, 24.0f }, m_font12Semi.Get(), kInkPrimary);
+            DrawTextLine(dc, hexBuf, { swPrev.Right() + 10.0f, swPrev.y, 110.0f, 24.0f }, m_font12Semi.Get(), inkP);
 
             RectF eyeBtn = { px + pw - 28.0f, swPrev.y - 2.0f, 28.0f, 28.0f };
             bool eyeActive = (state.activeTool == ToolKind::Eyedropper);
@@ -2218,11 +2244,11 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
                 m_inkBrush->SetColor(kAppleBlue);
                 dc->FillRoundedRectangle(eyeBtn.ToRounded(8.0f), m_inkBrush.Get());
             } else {
-                m_inkBrush->SetColor(D2D1::ColorF(0.058f, 0.090f, 0.165f, eyeHover ? 0.12f : 0.05f));
+                m_inkBrush->SetColor(TintSurf(dark, eyeHover ? 0.12f : 0.05f, eyeHover ? 0.18f : 0.08f));
                 dc->FillRoundedRectangle(eyeBtn.ToRounded(8.0f), m_inkBrush.Get());
             }
             m_icons->DrawUIIcon(dc, UIIcon::Eyedropper, eyeBtn.CenterX(), eyeBtn.CenterY(), 14.0f,
-                                eyeActive ? D2D1::ColorF(1, 1, 1, 1) : kInkPrimary);
+                                eyeActive ? D2D1::ColorF(1, 1, 1, 1) : inkP);
             m_popoverHits.push_back({ "cp_eyedropper", eyeBtn, [&](int) {
                 AppState& st = const_cast<AppState&>(state);
                 st.activeDockGroup = DockGroup::Tools;
@@ -2236,7 +2262,7 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
 
         case PopoverKind::CanvasZoom: {
             float px = r.x + 12.0f, pw = r.w - 24.0f, py = r.y + 12.0f;
-            DrawTextLine(dc, L"ZOOM & CANVAS VIEW", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), kInkMuted);
+            DrawTextLine(dc, L"ZOOM & CANVAS VIEW", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), inkM);
             py += 20.0f;
             const float zooms[4] = { 0.50f, 1.00f, 1.50f, 2.00f };
             const wchar_t* zLabels[4] = { L"Zoom 50%", L"Zoom 100% (Actual)", L"Zoom 150%", L"Zoom 200%" };
@@ -2264,7 +2290,7 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
 
         case PopoverKind::Layers: {
             float px = r.x + 12.0f, pw = r.w - 24.0f, py = r.y + 12.0f;
-            DrawTextLine(dc, L"LAYERS STACK", { px + 4.0f, py, pw - 40.0f, 20.0f }, m_font10Semi.Get(), kInkMuted);
+            DrawTextLine(dc, L"LAYERS STACK", { px + 4.0f, py, pw - 40.0f, 20.0f }, m_font10Semi.Get(), inkM);
             RectF addBtn = { r.Right() - 40.0f, py - 2.0f, 26.0f, 22.0f };
             m_inkBrush->SetColor(kAppleBlue);
             dc->FillRoundedRectangle(addBtn.ToRounded(7.0f), m_inkBrush.Get());
@@ -2278,23 +2304,23 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
                 RectF rowR = { px, py + shown * 38.0f, pw, 34.0f };
                 bool act = (i == state.activeLayerIndex);
                 if (act) {
-                    m_inkBrush->SetColor(D2D1::ColorF(0.039f, 0.518f, 1.0f, 0.14f));
+                    m_inkBrush->SetColor(D2D1::ColorF(0.039f, 0.518f, 1.0f, dark ? 0.22f : 0.14f));
                     dc->FillRoundedRectangle(rowR.ToRounded(10.0f), m_inkBrush.Get());
                 } else {
-                    m_inkBrush->SetColor(D2D1::ColorF(1, 1, 1, 0.25f));
+                    m_inkBrush->SetColor(TintSurf(dark, 0.04f, 0.07f));
                     dc->FillRoundedRectangle(rowR.ToRounded(10.0f), m_inkBrush.Get());
                 }
                 RectF eyeR = { rowR.x + 4.0f, rowR.y + 3.0f, 28.0f, 28.0f };
-                m_icons->DrawUIIcon(dc, l.visible ? UIIcon::EyeOpen : UIIcon::EyeClosed, eyeR.CenterX(), eyeR.CenterY(), 13.0f, l.visible ? kInkPrimary : kInkMuted);
+                m_icons->DrawUIIcon(dc, l.visible ? UIIcon::EyeOpen : UIIcon::EyeClosed, eyeR.CenterX(), eyeR.CenterY(), 13.0f, l.visible ? inkP : inkM);
                 m_popoverHits.push_back({ "lyr_eye", eyeR, [&, idx = i, vis = !l.visible](int) {
                     if (m_cb.onToggleLayerVisible) m_cb.onToggleLayerVisible(idx, vis);
                 } });
 
-                DrawTextLine(dc, l.name, { eyeR.Right() + 4.0f, rowR.y, rowR.w - 64.0f, 34.0f }, act ? m_font12Semi.Get() : m_font12Reg.Get(), act ? kAppleBlue : kInkPrimary);
+                DrawTextLine(dc, l.name, { eyeR.Right() + 4.0f, rowR.y, rowR.w - 64.0f, 34.0f }, act ? m_font12Semi.Get() : m_font12Reg.Get(), act ? kAppleBlue : inkP);
 
                 if (state.layers.size() > 1) {
                     RectF delR = { rowR.Right() - 28.0f, rowR.y + 3.0f, 24.0f, 28.0f };
-                    m_icons->DrawUIIcon(dc, UIIcon::Trash, delR.CenterX(), delR.CenterY(), 11.5f, kInkMuted);
+                    m_icons->DrawUIIcon(dc, UIIcon::Trash, delR.CenterX(), delR.CenterY(), 11.5f, inkM);
                     m_popoverHits.push_back({ "lyr_del", delR, [&, idx = i](int) {
                         if (m_cb.onDeleteLayer) m_cb.onDeleteLayer(idx);
                     } });
@@ -2308,23 +2334,26 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
 
         case PopoverKind::Settings: {
             float px = r.x + 12.0f, pw = r.w - 24.0f, py = r.y + 12.0f;
-            DrawTextLine(dc, L"APPEARANCE & WORKSPACE", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), kInkMuted);
+            DrawTextLine(dc, L"APPEARANCE & WORKSPACE", { px + 4.0f, py, pw, 16.0f }, m_font10Semi.Get(), inkM);
             py += 20.0f;
-            drawMenuRow("st_ref", { px, py, pw, 30.0f }, UIIcon::Settings, L"Refractive Glass Lens", L"", state.glassRefraction, [&](int) {
+            drawMenuRow("st_dark", { px, py, pw, 30.0f }, UIIcon::InvertColors, L"Dark Mode", L"", state.darkMode, [&](int) {
+                if (m_cb.onToggleDarkMode) m_cb.onToggleDarkMode();
+            });
+            drawMenuRow("st_ref", { px, py + 32.0f, pw, 30.0f }, UIIcon::Settings, L"Refractive Glass Lens", L"", state.glassRefraction, [&](int) {
                 if (m_cb.onToggleRefraction) m_cb.onToggleRefraction();
             });
-            drawMenuRow("st_grd", { px, py + 32.0f, pw, 30.0f }, UIIcon::Grid, L"80px Canvas Grid", L"", state.showGrid, [&](int) {
+            drawMenuRow("st_grd", { px, py + 64.0f, pw, 30.0f }, UIIcon::Grid, L"80px Canvas Grid", L"", state.showGrid, [&](int) {
                 if (m_cb.onToggleGrid) m_cb.onToggleGrid();
             });
-            drawMenuRow("st_wave", { px, py + 64.0f, pw, 30.0f }, UIIcon::BrushAcrylic, L"Paint Sample Waves", L"", false, [&](int) {
+            drawMenuRow("st_wave", { px, py + 96.0f, pw, 30.0f }, UIIcon::BrushAcrylic, L"Paint Sample Waves", L"", false, [&](int) {
                 ClosePopover(const_cast<AppState&>(state));
                 if (m_cb.onPaintDemoWaves) m_cb.onPaintDemoWaves();
             });
-            drawMenuRow("st_clr", { px, py + 96.0f, pw, 30.0f }, UIIcon::Trash, L"Clear Canvas", L"", false, [&](int) {
+            drawMenuRow("st_clr", { px, py + 128.0f, pw, 30.0f }, UIIcon::Trash, L"Clear Canvas", L"", false, [&](int) {
                 ClosePopover(const_cast<AppState&>(state));
                 if (m_cb.onClearCanvas) m_cb.onClearCanvas();
             });
-            DrawTextLine(dc, L"Ctrl+Z Undo \u00B7 Scroll Zoom \u00B7 Mid/Space Pan", { px + 4.0f, py + 138.0f, pw - 8.0f, 20.0f }, m_font10Semi.Get(), kInkMuted);
+            DrawTextLine(dc, L"Ctrl+Z Undo \u00B7 Scroll Zoom \u00B7 Mid/Space Pan", { px + 4.0f, py + 170.0f, pw - 8.0f, 20.0f }, m_font10Semi.Get(), inkM);
             break;
         }
 
@@ -2335,7 +2364,7 @@ void FloatingUI::RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind,
 
             wchar_t hwBuf[128];
             std::swprintf(hwBuf, 128, L"Touchpad: %.0f \u00D7 %.0f mm", state.padPhysicalW_mm, state.padPhysicalH_mm);
-            DrawTextLine(dc, state.padHasTouchpad ? hwBuf : L"Touchpad: Not Detected", { px + 2.0f, py, pw, 18.0f }, m_font12Semi.Get(), kInkPrimary);
+            DrawTextLine(dc, state.padHasTouchpad ? hwBuf : L"Touchpad: Not Detected", { px + 2.0f, py, pw, 18.0f }, m_font12Semi.Get(), inkP);
             py += 20.0f;
             DrawTextLine(dc, state.padHasExternalMouse ? (L"External Mouse: " + (state.extMouseName.empty() ? L"Connected" : state.extMouseName)) : L"External Mouse: Required to lock/move pad",
                          { px + 2.0f, py, pw, 18.0f }, m_font11Med.Get(), state.padHasExternalMouse ? D2D1::ColorF(0.086f, 0.639f, 0.290f, 1.0f) : D2D1::ColorF(0.85f, 0.45f, 0.05f, 1.0f));

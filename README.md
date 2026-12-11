@@ -37,7 +37,7 @@ Turn a Windows Precision Touchpad into a physical 1:1 miniature drawing tablet w
 - **MS Paint-Style Shape Handles:** Placed shapes remain live with 8 corner/edge resize handles, a top rotation handle, horizontal/vertical flip, color inversion (`I`), and `Enter`/`Esc` commit.
 - **Brush Engine:** Acrylic Brush, Calligraphy Pen, Oil Brush, Airbrush Spray, Natural Pencil, and Watercolor Wash with configurable size, opacity, and hardware/trackpad shortcuts.
 - **Right-Click Context Menu & Image Placement:** Right-click anywhere on the canvas for quick actions including **Insert Image Here**, which projects an aspect-locked Liquid Glass preview frame anchored at the click point before spawning onto the canvas.
-- **Curved Oil-Pastel Menu & Background Presets:** Clicking **Menu** sweeps an animated oil-pastel studio panel across the workspace; hovering **New Canvas** reveals **White Canvas**, **Dark Canvas**, and **Selected Color** presets.
+- **Curved Oil-Pastel Menu, Dark Mode, & Background Presets:** Clicking **Menu** sweeps an animated oil-pastel studio panel across the workspace with a built-in **Dark Mode** theme toggle; hovering **New Canvas** reveals **White Canvas**, **Dark Canvas**, and **Selected Color** presets.
 - **Safe Save-on-Exit Confirmation:** Closing with unsaved edits prompts to **Save**, **Don't Save**, or **Cancel**.
 
 <p align="center">

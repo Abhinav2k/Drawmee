@@ -379,6 +379,9 @@ struct AppState {
     bool exitPromptOpen = false;
     SpringState exitPromptSpring;
 
+    // App appearance theme
+    bool darkMode = false;
+
     void ShowToast(const std::wstring& msg, double sec = 2.4) {
         toastMessage = msg;
         toastRemainingSec = sec;

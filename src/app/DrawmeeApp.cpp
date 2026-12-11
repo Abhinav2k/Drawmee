@@ -220,6 +220,11 @@ bool DrawmeeApp::Init(HINSTANCE hInstance, bool demoMode, bool startWithBrushesO
         m_state.glassRefraction = !m_state.glassRefraction;
         m_needsRedraw = true;
     };
+    uiCb.onToggleDarkMode = [this]() {
+        m_state.darkMode = !m_state.darkMode;
+        m_state.ShowToast(m_state.darkMode ? L"Dark Mode enabled" : L"Light Mode enabled", 1.8);
+        m_needsRedraw = true;
+    };
     uiCb.onClearCanvas = [this]() {
         m_canvas.ClearAll(true);
         m_state.selection.active = false;
@@ -2667,6 +2672,22 @@ bool DrawmeeApp::CaptureVerificationSuite(const std::wstring& outDir) {
         m_state.dirty = false;
         MSG msg{};
         while (PeekMessageW(&msg, m_window.Handle(), WM_CLOSE, WM_CLOSE, PM_REMOVE)) {}
+    }
+
+    // 14. Dark Mode theme across Liquid Glass chrome, popovers, and Menu toggle
+    {
+        m_canvas.ClearAll(false);
+        m_canvas.PaintDemoWaves();
+        m_state.darkMode = true;
+        m_state.openPopover = PopoverKind::Settings;
+        m_state.animatingPopover = PopoverKind::Settings;
+        m_state.popoverSpring = { 1.0f, 0.0f, 1.0f };
+        RenderToTarget(shotBmp.Get(), false);
+        SaveBitmapAsPng(shotBmp.Get(), (std::filesystem::path(outDir) / L"verify_14_dark_mode.png").wstring());
+        m_state.openPopover = PopoverKind::None;
+        m_state.animatingPopover = PopoverKind::None;
+        m_state.popoverSpring = { 0.0f, 0.0f, 0.0f };
+        m_state.darkMode = false;
     }
 
     m_canvas.ClearAll(false);

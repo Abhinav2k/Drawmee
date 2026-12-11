@@ -29,6 +29,7 @@ struct UIActionCallbacks {
 
     std::function<void()> onToggleGrid;
     std::function<void()> onToggleRefraction;
+    std::function<void()> onToggleDarkMode;
     std::function<void()> onClearCanvas;
     std::function<void()> onPaintDemoWaves;
 
@@ -115,7 +116,7 @@ private:
     RectF ComputeExitPromptRect(float viewW, float viewH) const;
     void RenderExitPrompt(ID2D1DeviceContext* dc, ID2D1Bitmap1* sceneBitmap, float viewW, float viewH, const AppState& state);
     void DrawTextLine(ID2D1DeviceContext* dc, const std::wstring& txt, const RectF& r, IDWriteTextFormat* fmt, D2D1_COLOR_F col, DWRITE_TEXT_ALIGNMENT align = DWRITE_TEXT_ALIGNMENT_LEADING);
-    void DrawColorWheelIcon(ID2D1DeviceContext* dc, float cx, float cy, float radius);
+    void DrawColorWheelIcon(ID2D1DeviceContext* dc, float cx, float cy, float radius, bool darkMode);
     void RenderPopoverContents(ID2D1DeviceContext* dc, PopoverKind kind, const RectF& r, const AppState& state);
     bool HandlePopoverPointerDown(float x, float y, int button, AppState& state);
     void UpdateColorFromPickerPoint(float x, float y, AppState& state);
